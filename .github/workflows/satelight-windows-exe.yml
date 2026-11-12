@@ -134,6 +134,8 @@ jobs:
 
       - name: Build sunshine.exe
         run: |
+          # The web UI's npm build runs node itself.
+          export PATH="$(cygpath -u "$NODEJS_PATH"):$PATH"
           cmake --build build --target sunshine --parallel "$CMAKE_BUILD_PARALLEL_LEVEL"
           ls -la build/sunshine.exe
 
