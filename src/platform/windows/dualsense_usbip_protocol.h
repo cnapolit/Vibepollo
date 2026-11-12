@@ -27,7 +27,8 @@ namespace platf::dualsense_usbip {
   // here, so the actual descriptors and URB stream are testable on Linux.
   class session {
   public:
-    explicit session(std::uint8_t slot, callbacks handlers = {});
+    // edge: present a DualSense Edge (054c:0df2) instead of a DualSense (054c:0ce6).
+    explicit session(std::uint8_t slot, callbacks handlers = {}, bool edge = false);
     static std::string bus_id(std::uint8_t slot);
     bool set_input_report(std::span<const std::uint8_t> report);
     bool feed(std::span<const std::uint8_t> bytes, std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now());
@@ -72,6 +73,7 @@ namespace platf::dualsense_usbip {
     void header(std::uint16_t operation, std::uint32_t status = 0);
     void fail();
     std::uint8_t slot_;
+    bool edge_;
     callbacks callbacks_;
     bool imported_ = false;
     bool failed_ = false;

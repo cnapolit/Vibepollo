@@ -246,7 +246,7 @@ namespace platf::dualsense_usbip {
     // host controller we opened; matching VID/PID alone could select a physical
     // DualSense or another session's controller. USB/IP's returned port is the
     // Usb20PortNumber/Usb30PortNumber supplied to UdecxUsbDevicePlugIn.
-    bool controller_root(DEVINST host, int port, DEVINST &root) {
+    bool controller_root(DEVINST host, int port, bool edge, DEVINST &root) {
       if (port <= 0) {
         return false;
       }
@@ -262,7 +262,7 @@ namespace platf::dualsense_usbip {
             ULONG address = 0;
             ULONG type = 0;
             ULONG size = sizeof(address);
-            constexpr std::wstring_view prefix = L"USB\\VID_054C&PID_0CE6\\";
+            const std::wstring_view prefix = edge ? L"USB\\VID_054C&PID_0DF2\\" : L"USB\\VID_054C&PID_0CE6\\";
             if (CM_Get_Device_IDW(device, instance.data(), instance.size(), 0) == CR_SUCCESS && _wcsnicmp(instance.data(), prefix.data(), prefix.size()) == 0 && CM_Get_DevNode_Registry_PropertyW(device, CM_DRP_ADDRESS, &type, &address, &size, 0) == CR_SUCCESS && type == REG_DWORD && size == sizeof(address) && address == static_cast<ULONG>(port)) {
               root = device;
               return true;
@@ -359,6 +359,7 @@ namespace platf::dualsense_usbip {
 
   struct controller::impl: std::enable_shared_from_this<controller::impl> {
     session protocol;
+    const bool edge;
     const std::string busid;
     const std::string serial;
     std::string service;
@@ -371,8 +372,9 @@ namespace platf::dualsense_usbip {
     bool winsock = false;
     std::atomic_int imported_port {0};
 
-    impl(std::uint8_t slot, callbacks handlers):
-        protocol(slot, std::move(handlers)),
+    impl(std::uint8_t slot, callbacks handlers, bool edge):
+        protocol(slot, std::move(handlers), edge),
+        edge(edge),
         busid(session::bus_id(slot)),
         serial(make_serial(slot)),
         driver(open_driver(&host_node)) {}
@@ -689,7 +691,7 @@ namespace platf::dualsense_usbip {
       GUID container {};
       DEVPROPTYPE type = 0;
       ULONG size = sizeof(container);
-      if (controller_root(state_->host_node, state_->imported_port.load(), root) && hid_started(root) && CM_Get_DevNode_PropertyW(root, &container_devkey, &type, reinterpret_cast<BYTE *>(&container), &size, 0) == CR_SUCCESS && type == DEVPROP_TYPE_GUID && size == sizeof(container) && render_endpoint_ready(enumerator.get(), container)) {
+      if (controller_root(state_->host_node, state_->imported_port.load(), state_->edge, root) && hid_started(root) && CM_Get_DevNode_PropertyW(root, &container_devkey, &type, reinterpret_cast<BYTE *>(&container), &size, 0) == CR_SUCCESS && type == DEVPROP_TYPE_GUID && size == sizeof(container) && render_endpoint_ready(enumerator.get(), container)) {
         return true;
       }
       std::this_thread::sleep_for(25ms);
@@ -697,11 +699,11 @@ namespace platf::dualsense_usbip {
     return false;
   }
 
-  std::unique_ptr<controller> create(std::uint8_t slot, callbacks handlers) {
+  std::unique_ptr<controller> create(std::uint8_t slot, callbacks handlers, bool edge) {
     if (slot >= 16) {
       return {};
     }
-    auto state = std::make_shared<controller::impl>(slot, std::move(handlers));
+    auto state = std::make_shared<controller::impl>(slot, std::move(handlers), edge);
     if (!state->start()) {
       return {};
     }

@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <cstring>
 #include <span>
+#include <string>
 #include <vector>
 
 namespace {
@@ -118,6 +119,31 @@ namespace {
     CHECK(get32(missing.take_output(), 4) == 4);
     session bad_version(0);
     CHECK(!bad_version.feed(bytes {2, 0x11, 0x80, 5, 0, 0, 0, 0}));
+  }
+
+  // A client controller with back buttons is a DualSense Edge: its product ID in the USB/IP
+  // record and device descriptor, and its product string; a DualSense keeps its own.
+  void edge_identity() {
+    session plain(0);
+    CHECK(plain.feed(import_request()));
+    auto record = plain.take_output();
+    CHECK(record.size() == 320 && record[308] == 0x05 && record[309] == 0x4c && record[310] == 0x0c && record[311] == 0xe6);
+    session edge(0, {}, true);
+    CHECK(edge.feed(import_request()));
+    record = edge.take_output();
+    CHECK(record.size() == 320 && record[308] == 0x05 && record[309] == 0x4c && record[310] == 0x0d && record[311] == 0xf2);
+    auto result = control(edge, 0x80, 6, 0x0100, 0, 18);
+    CHECK(result.size() == 66 && result[56] == 0x4c && result[57] == 0x05 && result[58] == 0xf2 && result[59] == 0x0d);
+    result = control(edge, 0x80, 6, 0x0302, 0x0409, 255);
+    const std::string name = "DualSense Edge Wireless Controller";
+    CHECK(result.size() == 48 + 2 + name.size() * 2);
+    bool matches = result.size() == 48 + 2 + name.size() * 2;
+    for (std::size_t i = 0; matches && i < name.size(); ++i) {
+      matches = result[50 + 2 * i] == std::uint8_t(name[i]) && result[51 + 2 * i] == 0;
+    }
+    CHECK(matches);
+    result = control(plain, 0x80, 6, 0x0302, 0x0409, 255);
+    CHECK(result.size() == 48 + 2 + std::string("DualSense Wireless Controller").size() * 2);
   }
 
   void descriptors_and_features() {
@@ -443,6 +469,7 @@ namespace {
 int main() {
   ingress_provenance();
   handshake();
+  edge_identity();
   descriptors_and_features();
   hid_and_unlink();
   audio_capture_and_pacing();

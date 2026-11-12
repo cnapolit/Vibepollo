@@ -13,6 +13,37 @@
 #include <span>
 
 namespace platf::dualsense_usbip_gamepad {
+  inline constexpr std::uint32_t k_paddle_buttons =
+    lvg::button_mask::paddle_1 | lvg::button_mask::paddle_2 | lvg::button_mask::paddle_3 | lvg::button_mask::paddle_4;
+
+  // A DualSense has no bits for back buttons, so a client controller that has them (a
+  // DualSense Edge) is presented as a DualSense Edge, 054c:0df2, which does.
+  [[nodiscard]] inline constexpr bool edge_identity(const std::uint32_t supported_buttons) noexcept {
+    return (supported_buttons & k_paddle_buttons) != 0;
+  }
+
+  // The Edge's back and Fn buttons, in the third button byte of its input report. Paddles
+  // 1-4 are SDL's order for an Edge (and so what Moonlight clients send): the right back
+  // button, the left back button, the right Fn button, the left Fn button.
+  [[nodiscard]] inline constexpr std::uint8_t edge_button_bits(const std::uint32_t buttons) noexcept {
+    std::uint8_t bits = 0;
+    if (buttons & lvg::button_mask::paddle_1) bits |= 0x80;
+    if (buttons & lvg::button_mask::paddle_2) bits |= 0x40;
+    if (buttons & lvg::button_mask::paddle_3) bits |= 0x20;
+    if (buttons & lvg::button_mask::paddle_4) bits |= 0x10;
+    return bits;
+  }
+
+  // The clock a report's sensor timestamp derives from (encode_ds5_input's now_us). Reports
+  // are packed when an event arrives, not on a fixed period, so a fixed step per report made
+  // the sensor clock run at the event rate: hosts integrating the gyro over it turned the pad
+  // by a fraction of its real rotation, more when the sticks moved. Never 0, which means that
+  // fixed step.
+  [[nodiscard]] inline std::uint64_t sensor_clock_us(const std::chrono::steady_clock::time_point now) noexcept {
+    const auto us = std::chrono::duration_cast<std::chrono::microseconds>(now.time_since_epoch()).count();
+    return us > 0 ? static_cast<std::uint64_t>(us) : 1;
+  }
+
   // A DualSense needs its matching USB audio function for native haptics.
   // Application opt-in only forces that profile and delays launch until ready;
   // it is not required when normal controller selection already chose DualSense.

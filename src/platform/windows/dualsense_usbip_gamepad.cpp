@@ -47,6 +47,8 @@ namespace platf {
       std::uint64_t speaker_position = 0;
       std::chrono::steady_clock::time_point last_speaker {};
       bool persist_after_disconnect = false;
+      // Presented as a DualSense Edge, for a client controller with back buttons.
+      bool edge = false;
       bool nonzero_pcm_received = false;
       dualsense_usbip_gamepad::pcm_diagnostics pcm_diagnostics;
       std::uint16_t client_index = 0;
@@ -112,7 +114,10 @@ namespace platf {
         if (!controller || !active) {
           return;
         }
-        const auto report = lvg::driver::encode_ds5_input(input, &state);
+        auto report = lvg::driver::encode_ds5_input(input, &state, dualsense_usbip_gamepad::sensor_clock_us(std::chrono::steady_clock::now()));
+        if (edge) {
+          report.buttons[2] |= dualsense_usbip_gamepad::edge_button_bits(input.buttons);
+        }
         std::ignore = controller->set_input_report({reinterpret_cast<const std::uint8_t *>(&report), sizeof(report)});
       }
 
@@ -400,6 +405,7 @@ namespace platf {
     if (id.globalIndex < 0 || id.globalIndex >= MAX_GAMEPADS) {
       return -1;
     }
+    const bool edge = dualsense_usbip_gamepad::edge_identity(metadata.supportedButtons);
     if (const auto retained = impl->find(id.globalIndex)) {
       {
         std::lock_guard lifecycle_lock {retained->lifecycle};
@@ -407,7 +413,8 @@ namespace platf {
         if (retained->active) {
           return -1;
         }
-        if (retained->ready && retained->controller && retained->controller->connected()) {
+        // A different identity needs a different device: drop the retained one.
+        if (retained->ready && retained->controller && retained->controller->connected() && retained->edge == edge) {
           retained->pcm_diagnostics = {};
           retained->nonzero_pcm_received = false;
           retained->client_index = id.clientRelativeIndex;
@@ -440,6 +447,7 @@ namespace platf {
     slot->speaker_owner = metadata.speaker_owner;
     slot->speaker_capable = metadata.speaker_owner && controller_speaker_pcm::capable(metadata.type, metadata.capabilities);
     slot->persist_after_disconnect = metadata.persist_after_disconnect;
+    slot->edge = edge;
     slot->feedback_queue = feedback_queue;
     slot->state.reset();
     slot->input.header.size = sizeof(slot->input);
@@ -487,7 +495,8 @@ namespace platf {
                                                                    return alive->speaker_incarnation.load(std::memory_order_acquire);
                                                                  }
                                                                  return 0;
-                                                               }});
+                                                               }},
+                                                               edge);
     if (!controller) {
       BOOST_LOG(error) << "Couldn't attach composite DualSense USB gamepad " << id.globalIndex;
       failed();
@@ -525,7 +534,8 @@ namespace platf {
     if (!slot->waveform_capable && dualsense_usbip_gamepad::enabled()) {
       BOOST_LOG(warning) << "Gamepad " << id.globalIndex << " does not support waveform haptics; waiting for a capable client controller before launching this app";
     }
-    BOOST_LOG(debug) << "Gamepad " << id.globalIndex << " created as a composite DualSense with USB audio; client waveform haptics "
+    BOOST_LOG(info) << "Gamepad " << id.globalIndex << " created as a composite " << (edge ? "DualSense Edge" : "DualSense")
+                    << " with USB audio; client waveform haptics "
                     << (slot->waveform_capable ? "supported" : "unsupported");
     return 0;
   }
@@ -558,7 +568,7 @@ namespace platf {
       slot->free_contacts = 3;
       slot->input = vhf_gamepad::make_input_state(nr, {});
       if (slot->controller) {
-        const auto report = lvg::driver::encode_ds5_input(slot->input, &slot->state);
+        const auto report = lvg::driver::encode_ds5_input(slot->input, &slot->state, dualsense_usbip_gamepad::sensor_clock_us(std::chrono::steady_clock::now()));
         std::ignore = slot->controller->set_input_report({reinterpret_cast<const std::uint8_t *>(&report), sizeof(report)});
       }
       if (retain_for_resume && slot->persist_after_disconnect && application_active.load(std::memory_order_acquire) && slot->ready && slot->controller && slot->controller->connected()) {

@@ -28,11 +28,12 @@ namespace platf::dualsense_usbip {
     struct impl;
     explicit controller(std::shared_ptr<impl> state);
     std::shared_ptr<impl> state_;
-    friend std::unique_ptr<controller> create(std::uint8_t slot, callbacks handlers);
+    friend std::unique_ptr<controller> create(std::uint8_t slot, callbacks handlers, bool edge);
   };
 
   // A loopback server and one imported composite device belong to each
   // controller. Destruction detaches only that controller's owned port.
   // Callbacks run on its transport thread; they must not destroy controller.
-  std::unique_ptr<controller> create(std::uint8_t slot, callbacks handlers = {});
+  // edge: the device is a DualSense Edge (054c:0df2) rather than a DualSense.
+  std::unique_ptr<controller> create(std::uint8_t slot, callbacks handlers = {}, bool edge = false);
 }  // namespace platf::dualsense_usbip

@@ -331,8 +331,9 @@ namespace platf::dualsense_usbip {
     }
   }  // namespace
 
-  session::session(std::uint8_t slot, callbacks handlers):
+  session::session(std::uint8_t slot, callbacks handlers, bool edge):
       slot_(slot),
+      edge_(edge),
       callbacks_(std::move(handlers)) {
     if (slot_ >= 16) {
       fail();
@@ -394,7 +395,7 @@ namespace platf::dualsense_usbip {
     write32(transmit_, unsigned(slot_) + 1);
     write32(transmit_, 3);  // high speed
     write16(transmit_, 0x054c);
-    write16(transmit_, 0x0ce6);
+    write16(transmit_, edge_ ? 0x0df2 : 0x0ce6);
     write16(transmit_, 0x0100);
     transmit_.insert(transmit_.end(), {0, 0, 0, 1, 1, 4});
   }
@@ -724,8 +725,15 @@ namespace platf::dualsense_usbip {
       if (code == 6 && input) {  // GET_DESCRIPTOR
         switch (value >> 8) {
           case 1:
-            send(device_descriptor);
-            return;
+            {
+              auto descriptor = device_descriptor;
+              if (edge_) {
+                descriptor[10] = 0xf2;  // idProduct 0x0df2
+                descriptor[11] = 0x0d;
+              }
+              send(descriptor);
+              return;
+            }
           case 2:
             send(configuration_descriptor);
             return;
@@ -736,7 +744,7 @@ namespace platf::dualsense_usbip {
                 constexpr std::uint8_t languages[] {4, 3, 9, 4};
                 send(languages);
               } else if (number == 1 || number == 2 || number == 3) {
-                send(usb_string(number == 1 ? "Sony Interactive Entertainment" : number == 2 ? "DualSense Wireless Controller" :
+                send(usb_string(number == 1 ? "Sony Interactive Entertainment" : number == 2 ? (edge_ ? "DualSense Edge Wireless Controller" : "DualSense Wireless Controller") :
                                                                                                "VPDS5" + std::to_string(slot_)));
               } else {
                 reject();

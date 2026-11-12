@@ -2,6 +2,7 @@
 #include "src/platform/windows/dualsense_usbip_gamepad_policy.h"
 
 #include <gtest/gtest.h>
+#include <tuple>
 
 namespace {
   using namespace platf::dualsense_usbip_gamepad;
@@ -187,4 +188,35 @@ TEST(DualSenseUsbipGamepadPolicyTests, PcmAdmissionRequiresAllFourHostGates) {
                           !capable ? pcm_event::incapable : pcm_event::missing_queue);
     }
   }
+}
+
+TEST(DualSenseUsbipGamepadPolicyTests, ClientBackButtonsChooseTheEdgeIdentity) {
+  EXPECT_FALSE(edge_identity(lvg::button_mask::south | lvg::button_mask::touchpad | lvg::button_mask::misc));
+  EXPECT_TRUE(edge_identity(lvg::button_mask::south | lvg::button_mask::paddle_1 | lvg::button_mask::paddle_2 | lvg::button_mask::paddle_3 | lvg::button_mask::paddle_4));
+  EXPECT_TRUE(edge_identity(lvg::button_mask::paddle_3));
+}
+
+TEST(DualSenseUsbipGamepadPolicyTests, PaddlesBecomeTheEdgeBackAndFnBits) {
+  EXPECT_EQ(edge_button_bits(0), 0);
+  EXPECT_EQ(edge_button_bits(lvg::button_mask::paddle_1), 0x80);  // right back button
+  EXPECT_EQ(edge_button_bits(lvg::button_mask::paddle_2), 0x40);  // left back button
+  EXPECT_EQ(edge_button_bits(lvg::button_mask::paddle_3), 0x20);  // right Fn
+  EXPECT_EQ(edge_button_bits(lvg::button_mask::paddle_4), 0x10);  // left Fn
+  // The PS, touchpad and mute bits below them are the encoder's, untouched.
+  EXPECT_EQ(edge_button_bits(lvg::button_mask::home | lvg::button_mask::touchpad | lvg::button_mask::misc), 0);
+}
+
+TEST(DualSenseUsbipGamepadPolicyTests, SensorTimestampFollowsTheClockNotTheReportCount) {
+  const auto start = std::chrono::steady_clock::time_point {} + 10s;
+  lvg::driver::ds5_state state {};
+  state.reset();
+  const lvg::input_state_request input {};
+  const auto first = lvg::driver::encode_ds5_input(input, &state, sensor_clock_us(start));
+  // Three reports packed within the same 10 ms (a gyro, an accelerometer and a stick event)
+  // still cover 10 ms of sensor time, at the DualSense's 0.33 us ticks.
+  std::ignore = lvg::driver::encode_ds5_input(input, &state, sensor_clock_us(start + 1ms));
+  std::ignore = lvg::driver::encode_ds5_input(input, &state, sensor_clock_us(start + 2ms));
+  const auto last = lvg::driver::encode_ds5_input(input, &state, sensor_clock_us(start + 10ms));
+  EXPECT_EQ(last.sensor_timestamp - first.sensor_timestamp, 30000u);
+  EXPECT_NE(sensor_clock_us({}), 0u);
 }
