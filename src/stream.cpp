@@ -52,6 +52,7 @@ extern "C" {
 #include "haptics_gain.h"
 #include "input.h"
 #include "logging.h"
+#include "mic_passthrough.h"
 #include "network.h"
 #include "nvhttp.h"
 #include "host_stream_control.h"
@@ -117,6 +118,7 @@ extern "C" {
 #define IDX_SET_ADAPTIVE_TRIGGERS 18
 #define IDX_STEAM_HAPTIC 19
 #define IDX_STEAM_SETTINGS 20
+#define IDX_MIC_AUDIO_DATA 21
 
 static const short packetTypes[] = {
   0x0305,  // Start A
@@ -140,6 +142,7 @@ static const short packetTypes[] = {
   0x5503,  // Set Adaptive triggers (Sunshine protocol extension)
   STEAM_HAPTIC_PACKET_TYPE,  // 0x5504: Steam Controller haptic report (Vibepollo protocol extension)
   STEAM_SETTINGS_PACKET_TYPE,  // 0x5505: Steam Controller settings write (Vibepollo protocol extension)
+  0x3003,  // Microphone audio (xenstalker02/Vibepollo protocol extension)
 };
 
 namespace asio = boost::asio;
@@ -762,6 +765,9 @@ namespace stream {
 
     std::atomic<session::state_e> state;
     std::atomic<stop_reason_e> stop_reason {stop_reason_e::none};
+
+    // The client's microphone, from its first packet (control thread) until teardown.
+    std::unique_ptr<mic::passthrough_t> mic;
 
     // Real-time performance counters (updated by broadcast/control threads)
     struct {
@@ -1922,6 +1928,24 @@ namespace stream {
       } else {
         BOOST_LOG(error) << "Invalid server command index: " << static_cast<int>(*cmdIndex);
       }
+    });
+
+    server->map(packetTypes[IDX_MIC_AUDIO_DATA], [](session_t *session, const std::string_view &payload) {
+      // It takes over the host's microphone: a client that may send input only, on an encrypted control stream only.
+      if (!(session->permission & crypto::PERM::_all_inputs)) {
+        BOOST_LOG(debug) << "Permission Microphone denied for [" << session->device_name << "]";
+        return;
+      }
+      if (!(session->config.encryptionFlagsEnabled & SS_ENC_CONTROL_V2)) {
+        return;
+      }
+      if (!session->mic) {
+        if (session->state.load(std::memory_order_acquire) != session::state_e::RUNNING) {
+          return;
+        }
+        session->mic = std::make_unique<mic::passthrough_t>();
+      }
+      session->mic->packet(payload);
     });
 
     server->map(packetTypes[IDX_SET_CLIPBOARD], [server](session_t *session, const std::string_view &payload) {
@@ -4058,6 +4082,8 @@ namespace stream {
           BOOST_LOG(debug) << "Waiting for " << name << " to end...";
         }
       );
+      // The control stream is done with the session: the host's microphone goes back to what it was.
+      session.mic.reset();
       // Watchdog coverage ends with the thread joins, which are the unbounded and
       // unrecoverable part. Everything below waits on the process-wide lifecycle
       // gate, which other threads legitimately hold for much longer than

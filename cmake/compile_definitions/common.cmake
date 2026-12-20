@@ -131,6 +131,8 @@ set(SUNSHINE_TARGET_FILES
         "${CMAKE_SOURCE_DIR}/src/rtsp.cpp"
         "${CMAKE_SOURCE_DIR}/src/rtsp.h"
         "${CMAKE_SOURCE_DIR}/src/stream.cpp"
+        "${CMAKE_SOURCE_DIR}/src/mic_passthrough.h"
+        "${CMAKE_SOURCE_DIR}/src/mic_passthrough.cpp"
         "${CMAKE_SOURCE_DIR}/src/stream_broadcast_runtime.cpp"
         "${CMAKE_SOURCE_DIR}/src/stream_broadcast_runtime.h"
         "${CMAKE_SOURCE_DIR}/src/stream_protocol.cpp"
