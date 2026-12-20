@@ -20,6 +20,9 @@ namespace platf::dualsense_usbip {
     std::function<void(std::span<const std::uint8_t>, std::uint64_t)> speaker_pcm;
     // Capture at application-buffer admission, never at completion. Zero is fail-closed.
     std::function<std::uint64_t()> capture_speaker_incarnation;
+    // Fills a microphone transfer (stereo signed 16-bit little-endian PCM, 48 kHz), zeroed beforehand; it stays
+    // silence without one.
+    std::function<void(std::span<std::uint8_t>)> microphone_pcm;
   };
 
   // Portable USB/IP 1.1.1 device endpoint. Except set_input_report(), methods

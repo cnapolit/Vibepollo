@@ -22,13 +22,13 @@ namespace mic {
    *
    * A packet is `[seq_hi, seq_lo, channels = 1, flags = 0]` and one mono Opus packet at 48 kHz (xenstalker02's Vibelight and
    * Vibepollo, and Satelight's client, send it so). The control stream delivers them in order, losing some: a gap is filled
-   * from the next packet's in-band FEC, or concealed, and a late one is dropped. Nothing on the host changes until the
-   * first packet comes (Windows: Steam Streaming Microphone becomes the default microphone, see platform/windows/mic_sink.h);
-   * destroying it puts that back.
+   * from the next packet's in-band FEC, or concealed, and a late one is dropped. On Windows it plays as the session's
+   * virtual DualSenses' microphones (see platform/windows/mic_sink.h).
    */
   class passthrough_t {
   public:
-    passthrough_t();
+    /** @param session The session's gamepad feedback queue, which its controllers are allocated with. */
+    explicit passthrough_t(const void *session);
     ~passthrough_t();
     passthrough_t(const passthrough_t &) = delete;
     passthrough_t &operator=(const passthrough_t &) = delete;
@@ -40,10 +40,11 @@ namespace mic {
     bool open();
     void play(const float *pcm, int frames);
 
+    [[maybe_unused]] const void *session_;
     std::unique_ptr<OpusDecoder, void (*)(OpusDecoder *)> decoder_;
     std::unique_ptr<platf::mic::sink_t> sink_;
     bool tried_ = false;
-    bool dead_ = false;
+    bool off_ = false;
     bool have_seq_ = false;
     std::uint16_t next_seq_ = 0;
     std::vector<float> pcm_;

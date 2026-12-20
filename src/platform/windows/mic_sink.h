@@ -1,6 +1,6 @@
 /**
  * @file src/platform/windows/mic_sink.h
- * @brief A client's microphone as a Windows capture device: Steam Streaming Microphone.
+ * @brief A client's microphone as Windows microphones.
  */
 #pragma once
 
@@ -10,21 +10,20 @@
 namespace platf::mic {
 
   /**
-   * @brief Where a client's decoded microphone goes.
+   * @brief Where a client's decoded microphone goes: mono float PCM at 48 kHz.
    *
-   * Mono float PCM at 48 kHz is written to the "Speakers (Steam Streaming Microphone)" render endpoint, which
-   * Steam's driver loops back as "Microphone (Steam Streaming Microphone)". While the sink lives, that microphone
-   * is Windows' default capture device (all roles), so games and voice chat on Default hear the client; the
-   * previous defaults come back when it closes.
+   * The session's composite DualSenses play it as their own microphones ("Headset Microphone (DualSense Wireless
+   * Controller)", which Windows makes its default when the controller arrives). Where Steam's driver is installed it
+   * also plays into "Speakers (Steam Streaming Microphone)", heard as "Microphone (Steam Streaming Microphone)".
+   * Windows' default devices are left as they are.
    */
   class sink_t {
   public:
     virtual ~sink_t() = default;
-    /** @return false once the endpoint is gone (the sink is then dead). */
-    virtual bool write(const float *mono, std::uint32_t frames) = 0;
+    virtual void write(const float *mono, std::uint32_t frames) = 0;
   };
 
-  /** @return The sink, or null without Steam's driver (Steam not installed or not running). */
-  std::unique_ptr<sink_t> open_steam_microphone();
+  /** @param session The session's gamepad feedback queue, which its controllers are allocated with. */
+  std::unique_ptr<sink_t> open(const void *session);
 
 }  // namespace platf::mic

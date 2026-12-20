@@ -655,8 +655,11 @@ namespace platf::dualsense_usbip {
         for (const auto &packet : request.packets) {
           size += std::min(packet.length, 192u);
         }
-        const std::vector<std::uint8_t> silence(size, 0);
-        reply(request, 0, silence);
+        std::vector<std::uint8_t> samples(size, 0);
+        if (callbacks_.microphone_pcm) {
+          callbacks_.microphone_pcm(samples);
+        }
+        reply(request, 0, samples);
       } else {
         std::vector<std::uint8_t> haptics;
         std::vector<std::uint8_t> speaker;

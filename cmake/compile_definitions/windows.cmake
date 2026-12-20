@@ -295,6 +295,8 @@ set(PLATFORM_TARGET_FILES
         "${CMAKE_SOURCE_DIR}/src/platform/windows/vhf_gamepad.h"
         "${CMAKE_SOURCE_DIR}/src/platform/windows/dualsense_haptics.cpp"
         "${CMAKE_SOURCE_DIR}/src/platform/windows/dualsense_usbip_protocol.cpp"
+        "${CMAKE_SOURCE_DIR}/src/platform/windows/dualsense_usbip_microphone.h"
+        "${CMAKE_SOURCE_DIR}/src/platform/windows/dualsense_usbip_microphone.cpp"
         "${CMAKE_SOURCE_DIR}/src/platform/windows/dualsense_usbip_transport.cpp"
         "${CMAKE_SOURCE_DIR}/src/platform/windows/dualsense_usbip_gamepad.cpp"
         "${CMAKE_SOURCE_DIR}/src/platform/windows/vhf_gamepad.cpp"

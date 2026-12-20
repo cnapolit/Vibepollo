@@ -2,6 +2,7 @@
 #include "dualsense_usbip_gamepad.h"
 
 #include "dualsense_usbip_gamepad_policy.h"
+#include "dualsense_usbip_microphone.h"
 #include "dualsense_usbip_transport.h"
 #include "src/controller_speaker_pcm.h"
 #include "src/logging.h"
@@ -54,6 +55,9 @@ namespace platf {
       std::uint16_t client_index = 0;
       std::uint8_t global_index = 0;
       feedback_queue_t feedback_queue;
+      // Where this controller's microphone reads its session's (dualsense_usbip_microphone).
+      std::weak_ptr<dualsense_usbip_microphone::source> microphone;
+      dualsense_usbip_microphone::source::reader microphone_reader;
       std::unique_ptr<dualsense_usbip::controller> controller;
       lvg::driver::ds5_state state {};
       lvg::input_state_request input {};
@@ -143,6 +147,7 @@ namespace platf {
       }
 
       void haptics_pcm(std::span<const std::uint8_t> bytes);
+      void microphone_pcm(std::span<std::uint8_t> bytes);
       void clear_pcm();
       void clear_actuators();
       void clear_speaker();
@@ -238,6 +243,22 @@ namespace platf {
           return pending.type == gamepad_feedback_e::speaker_pcm && pending.id == index;
         });
       });
+    }
+
+    void usb_slot::microphone_pcm(std::span<std::uint8_t> bytes) {
+      std::lock_guard lock {mutex};
+      if (!active || !feedback_queue) {
+        return;
+      }
+      const auto source = dualsense_usbip_microphone::find(feedback_queue.get());
+      if (!source) {
+        return;
+      }
+      if (source != microphone.lock()) {
+        microphone = source;
+        microphone_reader = {};
+      }
+      source->read(microphone_reader, bytes);
     }
 
     void usb_slot::haptics_pcm(std::span<const std::uint8_t> bytes) {
@@ -495,6 +516,11 @@ namespace platf {
                                                                    return alive->speaker_incarnation.load(std::memory_order_acquire);
                                                                  }
                                                                  return 0;
+                                                               },
+                                                               [weak](std::span<std::uint8_t> samples) {
+                                                                 if (const auto alive = weak.lock()) {
+                                                                   alive->microphone_pcm(samples);
+                                                                 }
                                                                }},
                                                                edge);
     if (!controller) {

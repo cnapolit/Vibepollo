@@ -1943,7 +1943,7 @@ namespace stream {
         if (session->state.load(std::memory_order_acquire) != session::state_e::RUNNING) {
           return;
         }
-        session->mic = std::make_unique<mic::passthrough_t>();
+        session->mic = std::make_unique<mic::passthrough_t>(session->control.feedback_queue.get());
       }
       session->mic->packet(payload);
     });

@@ -19,7 +19,7 @@ namespace platf::mic {
   class sink_t {
   public:
     virtual ~sink_t() = default;
-    virtual bool write(const float *mono, std::uint32_t frames) = 0;
+    virtual void write(const float *mono, std::uint32_t frames) = 0;
   };
 }  // namespace platf::mic
 #endif
@@ -32,7 +32,8 @@ namespace mic {
     constexpr int max_gap = 25;
   }  // namespace
 
-  passthrough_t::passthrough_t():
+  passthrough_t::passthrough_t(const void *session):
+      session_ {session},
       decoder_ {nullptr, opus_decoder_destroy},
       pcm_(max_frames) {
   }
@@ -52,12 +53,7 @@ namespace mic {
       return false;
     }
 #ifdef _WIN32
-    sink_ = platf::mic::open_steam_microphone();
-    if (!sink_) {
-      BOOST_LOG(warning) << "[mic] the client sends its microphone, but Steam Streaming Microphone isn't here (is Steam running?)"sv;
-      return false;
-    }
-    BOOST_LOG(info) << "[mic] the client's microphone plays into Steam Streaming Microphone"sv;
+    sink_ = platf::mic::open(session_);
     return true;
 #else
     BOOST_LOG(warning) << "[mic] the client sends its microphone; this platform has nowhere to play it"sv;
@@ -66,23 +62,19 @@ namespace mic {
   }
 
   void passthrough_t::play(const float *pcm, int frames) {
-    if (dead_ || frames <= 0) {
-      return;
-    }
-    if (!sink_->write(pcm, static_cast<std::uint32_t>(frames))) {
-      BOOST_LOG(error) << "[mic] Steam Streaming Microphone went away; the client's microphone is off for this session"sv;
-      dead_ = true;
+    if (frames > 0) {
+      sink_->write(pcm, static_cast<std::uint32_t>(frames));
     }
   }
 
   void passthrough_t::packet(std::string_view payload) {
-    if (dead_) {
+    if (off_) {
       return;
     }
     if (!tried_) {
       tried_ = true;
       if (!open()) {
-        dead_ = true;
+        off_ = true;
         return;
       }
     }
@@ -121,9 +113,6 @@ namespace mic {
     }
     have_seq_ = true;
     next_seq_ = static_cast<std::uint16_t>(seq + 1);
-    if (dead_) {
-      return;
-    }
 
     const int decoded = opus_decode_float(decoder_.get(), opus, length, pcm_.data(), max_frames, 0);
     if (decoded < 0) {

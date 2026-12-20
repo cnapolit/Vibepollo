@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "libvirtualgamepad/ds5_usb.h"
+#include "src/platform/windows/dualsense_usbip_microphone.h"
 #include "src/platform/windows/dualsense_usbip_protocol.h"
 
 #include <algorithm>
@@ -317,6 +318,73 @@ namespace {
     CHECK(get32(peer.take_output(), 20) == std::uint32_t(-32));
   }
 
+  // A microphone transfer carries what microphone_pcm wrote, in the packets' actual lengths.
+  void microphone_capture() {
+    std::size_t asked = 0;
+    session peer(0, {.microphone_pcm = [&](std::span<std::uint8_t> data) {
+                       asked = data.size();
+                       for (std::size_t i = 0; i < data.size(); ++i) {
+                         data[i] = std::uint8_t(i);
+                       }
+                     }});
+    attach(peer);
+    const auto now = std::chrono::steady_clock::now();
+    CHECK(peer.feed(submit(31, true, 2, 416, {}, {}, {{0, 196}, {220, 196}}), now));
+    peer.poll(now + std::chrono::milliseconds(2));
+    const auto result = peer.take_output();
+    CHECK(asked == 384);
+    CHECK(result.size() == 48 + 384 + 32 && get32(result, 24) == 384);
+    for (std::size_t i = 0; i < 384 && result.size() >= 432; ++i) {
+      CHECK(result[48 + i] == std::uint8_t(i));
+    }
+  }
+
+  // A session's microphone: each reader waits for two packets, then plays mono as both channels; runs dry into
+  // silence and waits again; falls back to the prebuffer when too far behind; and sessions are told apart.
+  void microphone_source() {
+    namespace mic = platf::dualsense_usbip_microphone;
+    int session_a = 0, session_b = 0;
+    const auto source = mic::open(&session_a);
+    CHECK(mic::find(&session_a) == source && !mic::find(&session_b));
+
+    mic::source::reader reader;
+    bytes out(192, 0xee);
+    source->read(reader, out);
+    CHECK(std::all_of(out.begin(), out.end(), [](auto value) {
+      return value == 0;
+    }));
+
+    std::vector<float> packet(960, 0.5f);
+    source->write(packet.data(), packet.size());
+    source->read(reader, out);
+    CHECK(out[0] == 0 && out[1] == 0);  // one packet isn't enough yet
+    source->write(packet.data(), packet.size());
+    source->read(reader, out);
+    const std::int16_t half = std::int16_t(out[0] | (out[1] << 8));
+    CHECK(half == 16384 && out[2] == out[0] && out[3] == out[1]);
+    CHECK(reader.position == 48);
+
+    bytes rest(1872 * 4);
+    source->read(reader, rest);
+    CHECK(reader.position == 1920 && !reader.buffering);
+    source->read(reader, out);
+    CHECK(reader.buffering && out[0] == 0);  // dry
+
+    std::vector<float> long_stall(mic::source::max_lag_frames + 960, -1.0f);
+    source->write(long_stall.data(), long_stall.size());
+    source->read(reader, out);
+    CHECK(reader.position == 1920 + long_stall.size() - mic::source::prebuffer_frames + 48);
+    CHECK(std::int16_t(out[0] | (out[1] << 8)) == -32767);
+
+  }
+
+  void microphone_source_ends() {
+    namespace mic = platf::dualsense_usbip_microphone;
+    int session = 0;
+    mic::open(&session).reset();
+    CHECK(!mic::find(&session));
+  }
+
   void audio_controls() {
     session peer(0);
     attach(peer);
@@ -473,11 +541,14 @@ int main() {
   descriptors_and_features();
   hid_and_unlink();
   audio_capture_and_pacing();
+  microphone_capture();
+  microphone_source();
+  microphone_source_ends();
   audio_controls();
   reset_and_shared_audio_clock();
   malformed_and_fragmented();
   if (failures) {
     return 1;
   }
-  std::puts("DualSense USB/IP: descriptors, Sony features, fragmented URBs, unlink, audio pacing and actuator PCM passed");
+  std::puts("DualSense USB/IP: descriptors, Sony features, fragmented URBs, unlink, audio pacing, actuator PCM and microphone passed");
 }
