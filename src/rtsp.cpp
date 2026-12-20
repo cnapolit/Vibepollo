@@ -2544,7 +2544,11 @@ namespace rtsp_stream {
     }
 
     config.audio.input_only =
-      session->input_only || session->role == remote_session::role_e::input;
+      (session->input_only || session->role == remote_session::role_e::input) &&
+      !remote_session::streams_input_only_audio(session->input_only, session->role, session->host_audio);
+    if (session->input_only && !config.audio.input_only) {
+      BOOST_LOG(info) << "Input only session with no sound on the host: the sound is streamed to the client"sv;
+    }
 
     if (config.monitor.vrr_low_latency) {
       BOOST_LOG(info) << "Client requested VRR low-latency stream policy";

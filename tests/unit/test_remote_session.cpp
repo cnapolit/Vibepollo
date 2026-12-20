@@ -416,6 +416,10 @@ TEST(RemoteSession, DispatchEnforcesCallerPermissionsAndRetention) {
   EXPECT_TRUE(remote_session::uses_audio(remote_session::role_e::game, true));
   EXPECT_FALSE(remote_session::uses_host_audio(remote_session::role_e::input));
   EXPECT_TRUE(remote_session::uses_host_audio(remote_session::role_e::monitor));
+  EXPECT_TRUE(remote_session::streams_input_only_audio(true, remote_session::role_e::game, false));
+  EXPECT_FALSE(remote_session::streams_input_only_audio(true, remote_session::role_e::game, true));
+  EXPECT_FALSE(remote_session::streams_input_only_audio(true, remote_session::role_e::input, false));
+  EXPECT_FALSE(remote_session::streams_input_only_audio(false, remote_session::role_e::game, false));
 }
 
 TEST(RemoteSession, MonitorDisconnectPoliciesKeepStreamEndAndClientLossIndependent) {

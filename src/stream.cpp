@@ -4555,7 +4555,8 @@ namespace stream {
       session->input_only =
         launch_session.input_only || launch_session.role == remote_session::role_e::input;
       session->audio_disabled =
-        session->input_only ||
+        (session->input_only &&
+         !remote_session::streams_input_only_audio(launch_session.input_only, launch_session.role, launch_session.host_audio)) ||
         !remote_session::uses_audio(
           launch_session.role,
           config::video.remote_monitor_mute_audio

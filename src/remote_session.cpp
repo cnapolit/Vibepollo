@@ -508,6 +508,10 @@ namespace remote_session {
 
   bool uses_host_audio(const role_e role) { return role == role_e::monitor; }
 
+  bool streams_input_only_audio(const bool input_only, const role_e role, const bool host_audio) {
+    return input_only && role != role_e::input && !host_audio;
+  }
+
   bool disconnect_monitor_after_stream(
     const bool disconnect_on_stream_end,
     const bool disconnect_on_client_disconnect,
