@@ -20,6 +20,8 @@
 #include <vector>
 #include <cstdint>
 
+// WinSock2 before anything that includes windows.h, which would bring WinSock 1 in ahead of Boost.Asio.
+#include <WinSock2.h>
 #include <mmdeviceapi.h>
 #include <Audioclient.h>
 
