@@ -12,6 +12,11 @@ on:
 permissions:
   contents: read
 
+# A newer push to the same branch makes an older build pointless.
+concurrency:
+  group: satelight-windows-exe-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: windows-2022
@@ -145,3 +150,5 @@ jobs:
           name: sunshine-exe
           path: build/sunshine.exe
           if-no-files-found: error
+          # Downloaded and installed within minutes; keep storage small.
+          retention-days: 3
