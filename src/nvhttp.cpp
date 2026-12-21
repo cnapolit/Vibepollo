@@ -3122,6 +3122,8 @@ namespace nvhttp {
         std::copy(rikey.cbegin(), rikey.cend(), std::back_inserter(launch_session->gcm_key));
 
         launch_session->host_audio = host_audio;
+        launch_session->client_audio = args.find("localAudioPlayMode"s) != std::end(args) &&
+                                       !util::from_view(get_arg(args, "localAudioPlayMode"));
 
         // Encrypted RTSP is enabled with client reported corever >= 1
         auto corever = util::from_view(get_arg(args, "corever", "0"));

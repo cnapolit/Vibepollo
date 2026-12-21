@@ -86,6 +86,7 @@ namespace rtsp_stream {
 
     bool input_only;
     bool host_audio;
+    bool client_audio = false;  ///< The client asked for the sound (localAudioPlayMode=0), even as Remote Input.
     int width;
     int height;
     int fps;

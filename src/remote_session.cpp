@@ -508,8 +508,10 @@ namespace remote_session {
 
   bool uses_host_audio(const role_e role) { return role == role_e::monitor; }
 
-  bool streams_input_only_audio(const bool input_only, const role_e role, const bool host_audio) {
-    return input_only && role != role_e::input && !host_audio;
+  bool streams_input_only_audio(const bool input_only, const role_e role, const bool host_audio, const bool client_audio) {
+    // A Remote Input session (the input-only app, or the input role) sends no sound unless its client asked for it and
+    // the host keeps none: then the client plays it, e.g. through a headset, while the picture reaches the TV by HDMI.
+    return (input_only || role == role_e::input) && client_audio && !host_audio;
   }
 
   bool disconnect_monitor_after_stream(

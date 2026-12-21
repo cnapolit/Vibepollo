@@ -256,7 +256,7 @@ namespace remote_session {
   // Satelight: an input-only launch (the Remote Input app) whose client asked for no sound on the PC
   // (localAudioPlayMode=0) still streams the PC's sound, for a headset at the client while the picture goes over HDMI.
   // Remote Input sessions of the input role keep theirs off.
-  [[nodiscard]] bool streams_input_only_audio(bool input_only, role_e role, bool host_audio);
+  [[nodiscard]] bool streams_input_only_audio(bool input_only, role_e role, bool host_audio, bool client_audio);
   [[nodiscard]] bool disconnect_monitor_after_stream(bool disconnect_on_stream_end, bool disconnect_on_client_disconnect, bool client_disconnected);
   [[nodiscard]] capture_plan_t capture_plan(role_e role, std::optional<std::string> output = std::nullopt);
 

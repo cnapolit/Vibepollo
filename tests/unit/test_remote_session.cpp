@@ -416,10 +416,15 @@ TEST(RemoteSession, DispatchEnforcesCallerPermissionsAndRetention) {
   EXPECT_TRUE(remote_session::uses_audio(remote_session::role_e::game, true));
   EXPECT_FALSE(remote_session::uses_host_audio(remote_session::role_e::input));
   EXPECT_TRUE(remote_session::uses_host_audio(remote_session::role_e::monitor));
-  EXPECT_TRUE(remote_session::streams_input_only_audio(true, remote_session::role_e::game, false));
-  EXPECT_FALSE(remote_session::streams_input_only_audio(true, remote_session::role_e::game, true));
-  EXPECT_FALSE(remote_session::streams_input_only_audio(true, remote_session::role_e::input, false));
-  EXPECT_FALSE(remote_session::streams_input_only_audio(false, remote_session::role_e::game, false));
+  // The input-only app, its client asking for the sound
+  EXPECT_TRUE(remote_session::streams_input_only_audio(true, remote_session::role_e::game, false, true));
+  EXPECT_FALSE(remote_session::streams_input_only_audio(true, remote_session::role_e::game, true, false));
+  // Remote Input as the input role: host_audio is never set there, so the client's ask decides
+  EXPECT_TRUE(remote_session::streams_input_only_audio(false, remote_session::role_e::input, false, true));
+  EXPECT_FALSE(remote_session::streams_input_only_audio(false, remote_session::role_e::input, false, false));
+  // Not input only
+  EXPECT_FALSE(remote_session::streams_input_only_audio(false, remote_session::role_e::game, false, true));
+  EXPECT_FALSE(remote_session::streams_input_only_audio(false, remote_session::role_e::monitor, false, true));
 }
 
 TEST(RemoteSession, MonitorDisconnectPoliciesKeepStreamEndAndClientLossIndependent) {

@@ -2543,10 +2543,10 @@ namespace rtsp_stream {
       config.audio.flags[audio::config_t::CONTINUOUS_AUDIO] = true;
     }
 
-    config.audio.input_only =
-      (session->input_only || session->role == remote_session::role_e::input) &&
-      !remote_session::streams_input_only_audio(session->input_only, session->role, session->host_audio);
-    if (session->input_only && !config.audio.input_only) {
+    const bool input_audio =
+      remote_session::streams_input_only_audio(session->input_only, session->role, session->host_audio, session->client_audio);
+    config.audio.input_only = (session->input_only || session->role == remote_session::role_e::input) && !input_audio;
+    if (input_audio) {
       BOOST_LOG(info) << "Input only session with no sound on the host: the sound is streamed to the client"sv;
     }
 
