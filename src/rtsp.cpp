@@ -220,6 +220,9 @@ namespace rtsp_stream {
     snapshot->audio_codec_offered = audio_codec_offered;
     snapshot->device_name = device_name;
     snapshot->input_only = input_only;
+    // stream::session::alloc() decides from these whether an input-only session streams its sound.
+    snapshot->host_audio = host_audio;
+    snapshot->client_audio = client_audio;
     snapshot->gcpersist = gcpersist;
     snapshot->guide_button = guide_button;
     snapshot->client_display_mode_override = client_display_mode_override;
