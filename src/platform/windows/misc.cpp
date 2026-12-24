@@ -3221,37 +3221,58 @@ static std::string ensureCrLf(const std::string &utf8Str) {
   return result;
 }
 
+/**
+ * @brief Open the clipboard, waiting briefly for another application to close it.
+ * The clipboard is a system-wide lock, and clipboard managers often hold it just after a copy.
+ */
+static bool openClipboardWithRetry() {
+  constexpr int attempts = 10;
+  for (int attempt = 0; attempt < attempts; ++attempt) {
+    if (OpenClipboard(nullptr)) {
+      return true;
+    }
+    Sleep(10);
+  }
+
+  BOOST_LOG(warning) << "Failed to open clipboard: " << GetLastError();
+  return false;
+}
+
 static std::wstring getClipboardData() {
-  if (!OpenClipboard(nullptr)) {
-    BOOST_LOG(warning) << "Failed to open clipboard.";
+  // Images and files are ordinary clipboard contents, not an error
+  if (!IsClipboardFormatAvailable(CF_UNICODETEXT)) {
+    BOOST_LOG(debug) << "No text data in clipboard.";
     return L"";
   }
+
+  if (!openClipboardWithRetry()) {
+    return L"";
+  }
+  auto close_clipboard = util::fail_guard([]() {
+    CloseClipboard();
+  });
 
   HANDLE hData = GetClipboardData(CF_UNICODETEXT);
   if (hData == nullptr) {
-    BOOST_LOG(warning) << "No text data in clipboard or failed to get data.";
-    CloseClipboard();
+    BOOST_LOG(warning) << "Failed to get clipboard text: " << GetLastError();
     return L"";
   }
 
-  wchar_t *pszText = static_cast<wchar_t *>(GlobalLock(hData));
+  const auto *pszText = static_cast<const wchar_t *>(GlobalLock(hData));
   if (pszText == nullptr) {
     BOOST_LOG(warning) << "Failed to lock clipboard data.";
-    CloseClipboard();
     return L"";
   }
 
-  std::wstring ret = pszText;
-
+  // The owning application supplies this block, so don't rely on it being terminated
+  std::wstring ret(pszText, wcsnlen(pszText, GlobalSize(hData) / sizeof(wchar_t)));
   GlobalUnlock(hData);
-  CloseClipboard();
 
   return ret;
 }
 
 static int setClipboardData(const std::wstring &utf16Str) {
-  if (!OpenClipboard(nullptr)) {
-    BOOST_LOG(warning) << "Failed to open clipboard.";
+  if (!openClipboardWithRetry()) {
     return 1;
   }
 

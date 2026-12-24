@@ -6954,6 +6954,7 @@ launch_session->exact_target_hold.reset();
 
       response->write(SimpleWeb::StatusCode::server_error_internal_server_error);
       response->close_connection_after_response = true;
+      return;
     }
 
     response->write();
@@ -7245,6 +7246,9 @@ launch_session->exact_target_hold.reset();
     // work, and on a single FIFO worker that made the host undiscoverable until restart.
     thread_pool_util::ThreadPool discovery_route_pool;
     discovery_route_pool.start(1);
+    // Reading the clipboard can wait on whichever application owns it, so it gets its own worker.
+    thread_pool_util::ThreadPool clipboard_route_pool;
+    clipboard_route_pool.start(1);
     hardware_metrics::service_t metrics_service {[] {
       return platf::create_host_stats_provider();
     }};
@@ -7563,8 +7567,16 @@ launch_session->exact_target_hold.reset();
         cancel(std::move(resp), std::move(req));
       });
     };
-    https_server.resource["^/actions/clipboard$"]["GET"] = getClipboard;
-    https_server.resource["^/actions/clipboard$"]["POST"] = setClipboard;
+    https_server.resource["^/actions/clipboard$"]["GET"] = [&clipboard_route_pool, run_on_blocking_pool](auto resp, auto req) {
+      run_on_blocking_pool(clipboard_route_pool, [resp = std::move(resp), req = std::move(req)]() mutable {
+        getClipboard(std::move(resp), std::move(req));
+      });
+    };
+    https_server.resource["^/actions/clipboard$"]["POST"] = [&clipboard_route_pool, run_on_blocking_pool](auto resp, auto req) {
+      run_on_blocking_pool(clipboard_route_pool, [resp = std::move(resp), req = std::move(req)]() mutable {
+        setClipboard(std::move(resp), std::move(req));
+      });
+    };
     https_server.resource["^/bitrate$"]["GET"] = [run_blocking_nvhttp](auto response, auto request) {
       bitrate_policy::run(
         response, request,
@@ -7677,6 +7689,8 @@ launch_session->exact_target_hold.reset();
     blocking_route_pool.join();
     discovery_route_pool.stop();
     discovery_route_pool.join();
+    clipboard_route_pool.stop();
+    clipboard_route_pool.join();
     metrics_route_pool.stop();
     metrics_route_pool.join();
     webrtc_stream::shutdown_all_sessions();
